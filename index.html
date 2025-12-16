@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>蟲スロット - 真之蟲主覚醒</title>
+
+    <!-- ========================================= -->
+    <!--                  CSS                      -->
+    <!-- ========================================= -->
+    <style>
+        :root {
+            /* カラーパレット */
+            --bg-color: #121212;
+            --panel-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent: #00ff9d; /* NORMAL Green */
+            --reel-bg: #fff;
+            
+            /* ステージ別カラー */
+            --stage-normal: #00ff9d;
+            --stage-rare: #a020f0;
+            --stage-super: #ff0000;
+            --stage-legend: #ffd700;
+
+            /* リール回転速度 (1周にかかる時間: 秒) */
+            /* 以前の50%の速度（時間は2倍）に調整 */
+            --speed-normal: 1.2s;
+            --speed-rare: 1.0s;
+            --speed-super: 0.8s;
+            --speed-legend: 0.6s;
+            
+            --current-speed: var(--speed-normal);
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-wrapper {
+            position: relative;
+            width: 500px;
+            background: #000;
+            border: 4px solid var(--accent);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 0 30px rgba(0, 255, 157, 0.2);
+            transition: border-color 0.5s, box-shadow 0.5s;
+        }
+
+        /* --- INFO AREA --- */
+        #info-area {
+            display: grid;
+            grid-template-columns: 1fr 140px; /* Left Info | Right Collection */
+            gap: 10px;
+            margin-bottom: 20px;
+            background: #111;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        /* Status Panels */
+        .status-panel {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        
+        #stage-display {
+            grid-column: 1 / -1;
+            font-size: 1.4em;
+            font-weight: bold;
+            color: var(--accent);
+            text-shadow: 0 0 8px var(--accent);
+            text-align: center;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+            margin-bottom: 5px;
+        }
+
+        .metric-box {
+            background: #222;
+            padding: 5px;
+            text-align: center;
+            border-radius: 4px;
+            border: 1px solid #444;
+        }
+        .metric-label { font-size: 0.7em; color: #888; }
+        .metric-val { font-size: 1.2em; font-weight: bold; }
+
+        /* Win Navigator */
+        #win-nav {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: center;
+            gap: 5px;
+            margin-top: 5px;
+            height: 30px;
+        }
+        .win-icon {
+            width: 30%;
+            background: #000;
+            border: 1px dashed #444;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8em;
+            color: #555;
+        }
+        .win-icon.active {
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            box-shadow: inset 0 0 10px var(--accent);
+            font-weight: bold;
+        }
+
+        /* Collection (True Bug Lord Gauge) */
+        #collection-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            background: #0a0a0a;
+            border-left: 1px solid #333;
+            padding-left: 10px;
+        }
+        .collection-title { font-size: 0.7em; color: #aaa; margin-bottom: 5px; }
+        
+        .seals-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 5px;
+            margin-bottom: 5px;
+        }
+        .seal {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: #222;
+            border: 2px solid #444;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: #444;
+            transition: 0.3s;
+        }
+        .seal.lit {
+            border-color: #fff;
+            box-shadow: 0 0 10px currentColor;
+            color: #000;
+            font-weight: bold;
+        }
+
+        #boss-indicator {
+            width: 100%;
+            height: 40px;
+            background: #111;
+            border: 2px solid #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8em;
+            color: #333;
+            text-align: center;
+            transition: 0.3s;
+        }
+        #boss-indicator.awakened {
+            background: #ffd700;
+            color: #000;
+            border-color: #fff;
+            box-shadow: 0 0 15px #ffd700;
+            font-weight: bold;
+            animation: pulse 1s infinite;
+        }
+
+        /* --- REELS --- */
+        #reels-area {
+            display: flex;
+            justify-content: space-between;
+            background: #000;
+            padding: 10px;
+            border-radius: 8px;
+            position: relative;
+            margin-bottom: 15px;
+        }
+        
+        #payline {
+            position: absolute;
+            top: 0;
+            left: 5px;
+            right: 5px;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+        }
+        /* ライン表示用のガイド（薄く表示） */
+        .line-guide {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: rgba(255, 0, 0, 0.2);
+            left: 0;
+        }
+
+        .reel-col { width: 31%; display: flex; flex-direction: column; gap: 10px; }
+        
+        .reel-window {
+            height: 150px; /* 3 symbols x 50px */
+            background: var(--reel-bg);
+            overflow: hidden;
+            border-radius: 4px;
+            border: 2px solid #333;
+            position: relative;
+            /* Mask to create depth */
+            box-shadow: inset 0 10px 20px rgba(0,0,0,0.5), inset 0 -10px 20px rgba(0,0,0,0.5);
+        }
+
+        .reel-strip {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            /* JSで動的に配置されます */
+        }
+
+        .symbol {
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: bold;
+            border-bottom: 1px solid #ddd;
+            box-sizing: border-box;
+            color: #333;
+        }
+        /* Symbol Colors */
+        .sym-7 { color: #d00; font-size: 1.2em; }
+        .sym-BAR { color: #000; background: #eee; }
+        .sym-buglord { background: #000; color: #ffd700; border-bottom: 1px solid #ffd700; }
+        .sym-red { color: #e91e63; }
+        .sym-blue { color: #2196f3; }
+        .sym-green { color: #4caf50; }
+        .sym-chance { color: #9c27b0; }
+        .sym-extra { color: #00bcd4; }
+
+        /* --- CONTROLS --- */
+        #controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        button {
+            height: 50px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: transform 0.1s, background 0.2s;
+            color: #fff;
+        }
+        button:active { transform: translateY(2px); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        #btn-start {
+            grid-column: 1 / -1;
+            background: var(--accent);
+            color: #000;
+            font-size: 1.3em;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+            margin-bottom: 10px;
+        }
+        
+        .btn-stop {
+            background: #d32f2f;
+            box-shadow: 0 4px 0 #9a0007;
+        }
+        .btn-stop:active { box-shadow: 0 0 0 #9a0007; }
+
+        /* --- OVERLAYS --- */
+        #msg-bar {
+            height: 24px;
+            margin-top: 10px;
+            text-align: center;
+            color: var(--accent);
+            font-size: 0.9em;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+
+        #overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        #overlay h1 { color: #d32f2f; font-size: 3em; margin: 0 0 20px 0; }
+        #btn-retry { background: var(--accent); color: #000; padding: 0 40px; }
+
+        /* --- ANIMATIONS --- */
+        /* 上から下へ流れるアニメーション */
+        /* translateYの値: -66.66% (Set3) -> -33.33% (Set2) */
+        @keyframes spinFall {
+            0% { transform: translateY(-66.66%); }
+            100% { transform: translateY(-33.33%); }
+        }
+
+        .spinning .reel-strip {
+            animation: spinFall var(--current-speed) linear infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 15px #ffd700; }
+            50% { transform: scale(1.05); box-shadow: 0 0 25px #ffd700; }
+            100% { transform: scale(1); box-shadow: 0 0 15px #ffd700; }
+        }
+
+    </style>
+</head>
+<body>
+
+<!-- ========================================= -->
+<!--                  HTML                     -->
+<!-- ========================================= -->
+
+<div id="game-wrapper">
+    <!-- Info Area -->
+    <div id="info-area">
+        <div class="status-panel">
+            <div id="stage-display">NORMAL</div>
+            <div class="metric-box">
+                <div class="metric-label">残りゲーム</div>
+                <div class="metric-val" id="val-games">10</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">獲得した石</div>
+                <div class="metric-val" id="val-stones">0</div>
+            </div>
+            <!-- Current Spin Wins -->
+            <div id="win-nav">
+                <div class="win-icon" id="wi-1">-</div>
+                <div class="win-icon" id="wi-2">-</div>
+                <div class="win-icon" id="wi-3">-</div>
+            </div>
+        </div>
+
+        <!-- Collection / Boss Gauge -->
+        <div id="collection-panel">
+            <div class="collection-title">封印解放</div>
+            <div class="seals-container">
+                <div class="seal" id="seal-red" style="background:#300; border-color:#500;">紅</div>
+                <div class="seal" id="seal-blue" style="background:#003; border-color:#005;">蒼</div>
+                <div class="seal" id="seal-green" style="background:#030; border-color:#050;">翠</div>
+            </div>
+            <div id="boss-indicator">真之蟲主<br><span style="font-size:0.7em">未覚醒</span></div>
+        </div>
+    </div>
+
+    <!-- Reels -->
+    <div id="reels-area">
+        <div id="payline">
+            <div class="line-guide" style="top:25px;"></div>
+            <div class="line-guide" style="top:75px; background:rgba(255,0,0,0.5);"></div>
+            <div class="line-guide" style="top:125px;"></div>
+        </div>
+        <div class="reel-col">
+            <div class="reel-window" id="rw-left">
+                <div class="reel-strip" id="rs-left"></div>
+            </div>
+            <button class="btn-stop" id="btn-stop-left" disabled>STOP</button>
+        </div>
+        <div class="reel-col">
+            <div class="reel-window" id="rw-center">
+                <div class="reel-strip" id="rs-center"></div>
+            </div>
+            <button class="btn-stop" id="btn-stop-center" disabled>STOP</button>
+        </div>
+        <div class="reel-col">
+            <div class="reel-window" id="rw-right">
+                <div class="reel-strip" id="rs-right"></div>
+            </div>
+            <button class="btn-stop" id="btn-stop-right" disabled>STOP</button>
+        </div>
+    </div>
+
+    <div id="msg-bar">GAME START</div>
+
+    <!-- Controls -->
+    <div id="controls">
+        <button id="btn-start">START SPIN</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="overlay">
+        <h1>GAME OVER</h1>
+        <p style="font-size:1.5em; color:#fff;">獲得した石: <span id="final-score">0</span></p>
+        <button id="btn-retry">再挑戦</button>
+    </div>
+</div>
+
+<!-- ========================================= -->
+<!--               JAVASCRIPT                  -->
+<!-- ========================================= -->
+<script>
+    /**
+     * -----------------------------------------------------------
+     * SOUND MANAGER (Web Audio API)
+     * -----------------------------------------------------------
+     */
+    const Sound = {
+        ctx: null,
+        init: function() {
+            if (!this.ctx) {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+        },
+        play: function(type) {
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            const now = this.ctx.currentTime;
+            
+            if (type === 'start') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(1200, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'stop') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.1);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'win') {
+                this.playTone(523.25, 0, 0.1);
+                this.playTone(659.25, 0.1, 0.1);
+                this.playTone(783.99, 0.2, 0.2);
+            } else if (type === 'alert') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.linearRampToValueAtTime(440, now + 0.3);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'boss') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(50, now);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 1.0);
+                osc.start(now);
+                osc.stop(now + 1.0);
+            }
+        },
+        playTone: function(freq, delay, dur) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.1, this.ctx.currentTime + delay);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + delay + dur);
+            osc.start(this.ctx.currentTime + delay);
+            osc.stop(this.ctx.currentTime + delay + dur);
+        }
+    };
+
+    /**
+     * -----------------------------------------------------------
+     * CONFIG DATA
+     * -----------------------------------------------------------
+     */
+    // 0 is bottom, 20 is top.
+    const REEL_DATA = {
+        left: ["蒼玉", "息吹", "翠鏡", "真之蟲主", "7", "7", "紅剣", "翠鏡", "息吹", "紅剣", "羽化", "息吹", "蒼玉", "翠鏡", "紅剣", "BAR", "翠鏡", "蒼玉", "紅剣", "BAR", "息吹"],
+        center: ["羽化", "翠鏡", "蒼玉", "真之蟲主", "7", "翠鏡", "7", "蒼玉", "息吹", "紅剣", "息吹", "蒼玉", "息吹", "紅剣", "翠鏡", "蒼玉", "BAR", "紅剣", "BAR", "翠鏡", "息吹"],
+        right: ["翠鏡", "蒼玉", "羽化", "真之蟲主", "7", "翠鏡", "7", "紅剣", "翠鏡", "蒼玉", "息吹", "紅剣", "息吹", "蒼玉", "息吹", "紅剣", "蒼玉", "BAR", "BAR", "紅剣", "息吹"]
+    };
+
+    const PRIORITY = ["息吹", "羽化", "紅剣", "蒼玉", "翠鏡", "BAR", "7", "真之蟲主"];
+    // 払い出しのある役（これらが成立フラグ無しで揃うとNG）
+    const PAYING_SYMBOLS = ["7", "BAR", "紅剣", "蒼玉", "翠鏡", "真之蟲主", "息吹"];
+
+    const PROBS = {
+        "NORMAL": { "真之蟲主": 0, "7": 1, "BAR": 5, "紅剣": 20, "蒼玉": 20, "翠鏡": 20, "羽化": 50, "息吹": 25 },
+        "RARE": { "真之蟲主": 0, "7": 5, "BAR": 15, "紅剣": 35, "蒼玉": 35, "翠鏡": 35, "羽化": 50, "息吹": 25 },
+        "SUPERRARE": { "真之蟲主": 0, "7": 10, "BAR": 25, "紅剣": 55, "蒼玉": 55, "翠鏡": 55, "羽化": 50, "息吹": 25 },
+        "LEGEND": { "真之蟲主": 0, "7": 20, "BAR": 35, "紅剣": 70, "蒼玉": 70, "翠鏡": 70, "羽化": 0, "息吹": 25 }
+    };
+
+    // CSSで定義した速度と同期させるための設定オブジェクト
+    const STAGE_CONFIG = {
+        "NORMAL": { color: "#00ff9d", speed: "1.2s" },
+        "RARE": { color: "#a020f0", speed: "1.0s" },
+        "SUPERRARE": { color: "#ff0000", speed: "0.8s" },
+        "LEGEND": { color: "#ffd700", speed: "0.6s" }
+    };
+
+    // 5ライン定義 (Centerからの相対位置: +1=上, 0=中, -1=下)
+    const LINES = [
+        { name: "Top", offsets: [1, 1, 1] },
+        { name: "Middle", offsets: [0, 0, 0] },
+        { name: "Bottom", offsets: [-1, -1, -1] },
+        { name: "DiagonalDown", offsets: [1, 0, -1] },
+        { name: "DiagonalUp", offsets: [-1, 0, 1] }
+    ];
+
+    /**
+     * -----------------------------------------------------------
+     * GAME STATE
+     * -----------------------------------------------------------
+     */
+    const State = {
+        games: 10,
+        stones: 0,
+        stage: "NORMAL",
+        flags: [], // Current spin's winning flags
+        collection: new Set(), // "紅剣", "蒼玉", "翠鏡"
+        isBossAwakened: false, // True Bug Lord Mode
+        reelsStopped: 0,
+        isSpinning: false,
+        reelIndices: { left: 10, center: 10, right: 10 }, // Center visible index
+        stoppedReels: { left: false, center: false, right: false }
+    };
+
+    const UI = {
+        games: document.getElementById('val-games'),
+        stones: document.getElementById('val-stones'),
+        stage: document.getElementById('stage-display'),
+        msg: document.getElementById('msg-bar'),
+        bossInd: document.getElementById('boss-indicator'),
+        seals: {
+            "紅剣": document.getElementById('seal-red'),
+            "蒼玉": document.getElementById('seal-blue'),
+            "翠鏡": document.getElementById('seal-green')
+        },
+        wins: [document.getElementById('wi-1'), document.getElementById('wi-2'), document.getElementById('wi-3')],
+        root: document.documentElement
+    };
+
+    const Reels = {
+        left: { el: document.getElementById('rw-left'), strip: document.getElementById('rs-left'), btn: document.getElementById('btn-stop-left'), data: REEL_DATA.left },
+        center: { el: document.getElementById('rw-center'), strip: document.getElementById('rs-center'), btn: document.getElementById('btn-stop-center'), data: REEL_DATA.center },
+        right: { el: document.getElementById('rw-right'), strip: document.getElementById('rs-right'), btn: document.getElementById('btn-stop-right'), data: REEL_DATA.right },
+    };
+
+    /**
+     * -----------------------------------------------------------
+     * INITIALIZATION
+     * -----------------------------------------------------------
+     */
+    function init() {
+        buildStrips();
+        updateUI();
+        
+        document.getElementById('btn-start').addEventListener('click', startSpin);
+        document.getElementById('btn-retry').addEventListener('click', resetGame);
+
+        Object.keys(Reels).forEach(key => {
+            Reels[key].btn.addEventListener('click', () => stopReel(key));
+        });
+    }
+
+    function buildStrips() {
+        Object.values(Reels).forEach(r => {
+            const singleSet = [...r.data].reverse();
+            const fullList = [...singleSet, ...singleSet, ...singleSet];
+            
+            let html = "";
+            fullList.forEach(sym => {
+                let cls = "";
+                if (sym === "7") cls = "sym-7";
+                else if (sym === "BAR") cls = "sym-BAR";
+                else if (sym === "真之蟲主") cls = "sym-buglord";
+                else if (sym === "紅剣") cls = "sym-red";
+                else if (sym === "蒼玉") cls = "sym-blue";
+                else if (sym === "翠鏡") cls = "sym-green";
+                else if (sym === "羽化") cls = "sym-chance";
+                else if (sym === "息吹") cls = "sym-extra";
+
+                html += `<div class="symbol ${cls}">${sym}</div>`;
+            });
+            r.strip.innerHTML = html;
+        });
+        
+        setVisualPositions(10, 10, 10);
+    }
+
+    function setVisualPositions(l, c, r) {
+        updateStripPos('left', l);
+        updateStripPos('center', c);
+        updateStripPos('right', r);
+        State.reelIndices = { left: l, center: c, right: r };
+    }
+
+    function updateStripPos(key, dataIndex) {
+        const revIdx = 20 - dataIndex;
+        const targetDomIdx = 21 + revIdx;
+        const px = (targetDomIdx - 1) * 50;
+        
+        Reels[key].strip.style.transform = `translateY(-${px}px)`;
+    }
+
+    /**
+     * -----------------------------------------------------------
+     * GAME LOGIC
+     * -----------------------------------------------------------
+     */
+
+    function startSpin() {
+        Sound.init();
+        if (State.games <= 0 || State.isSpinning) return;
+
+        State.games--;
+        State.isSpinning = true;
+        State.reelsStopped = 0;
+        State.stoppedReels = { left: false, center: false, right: false };
+        State.flags = [];
+        UI.msg.innerText = "";
+        
+        determineFlags();
+        updateUI();
+
+        Sound.play('start');
+        const speed = STAGE_CONFIG[State.stage].speed;
+        UI.root.style.setProperty('--current-speed', speed);
+        
+        Object.values(Reels).forEach(r => {
+            r.el.classList.add('spinning');
+            r.btn.disabled = false;
+        });
+        
+        document.getElementById('btn-start').disabled = true;
+    }
+
+    function determineFlags() {
+        const probs = PROBS[State.stage];
+        const wins = [];
+
+        // 1. Boss Logic
+        if (State.isBossAwakened) {
+            if (Math.random() < 0.77) {
+                wins.push("真之蟲主");
+            }
+        }
+
+        // 2. Normal Lottery
+        for (let sym of PRIORITY) {
+            if (wins.length >= 3) break;
+            if (sym === "真之蟲主") continue;
+
+            const rate = probs[sym];
+            if (Math.random() * 100 < rate) {
+                wins.push(sym);
+            }
+        }
+        State.flags = wins;
+        
+        UI.wins.forEach((el, i) => {
+            const sym = State.flags[i];
+            el.innerText = sym || "-";
+            el.className = sym ? "win-icon active" : "win-icon";
+        });
+    }
+
+    function stopReel(key) {
+        const r = Reels[key];
+        if (!r.el.classList.contains('spinning')) return;
+
+        Sound.play('stop');
+        r.el.classList.remove('spinning');
+        r.btn.disabled = true;
+        State.stoppedReels[key] = true;
+
+        // 停止位置決定
+        let rawIndex = Math.floor(Math.random() * 21);
+        
+        // 高度なリール制御（全リールが止まったときに矛盾しないようにする）
+        let finalIndex = calculateIntelligentSlippage(key, rawIndex);
+
+        updateStripPos(key, finalIndex);
+        State.reelIndices[key] = finalIndex;
+
+        State.reelsStopped++;
+        if (State.reelsStopped === 3) {
+            State.isSpinning = false;
+            setTimeout(evaluateResult, 400);
+        }
+    }
+
+    /**
+     * 指定された位置で止めた場合の結果をシミュレートし、
+     * 「当たりフラグがないのに揃ってしまう」ことを回避する
+     */
+    function calculateIntelligentSlippage(currentKey, rawIndex) {
+        // 現在のリール位置の状態（未停止ならnull）
+        const tempIndices = { ...State.reelIndices };
+        tempIndices[currentKey] = rawIndex;
+        
+        const otherReelsRunning = Object.keys(Reels).filter(k => k !== currentKey && !State.stoppedReels[k]).length > 0;
+        
+        // 候補となるスベリ範囲 (-0 to +4コマ)
+        // 本来は引き込み範囲(±4)だが、簡易的に前方4コマ探索する
+        let candidates = [];
+
+        for (let offset = 0; offset <= 4; offset++) {
+            let tryIdx = (rawIndex + offset) % 21;
+            tempIndices[currentKey] = tryIdx;
+            
+            // スコアリング
+            // +100: 当たりフラグが揃う（またはリーチになる）
+            // -1000: ハズレフラグが揃ってしまう
+            let score = 0;
+            
+            // 全5ラインをチェック
+            // ただし、他のリールが回っている場合は「揃う」判定が確定しない。
+            // 最後の1リールの場合は確定判定が可能。
+            
+            if (!otherReelsRunning) {
+                // ラスト1リール！厳密判定
+                const lineResults = checkAllLines(tempIndices);
+                
+                let hasInvalidWin = false;
+                let validWinCount = 0;
+                
+                lineResults.forEach(res => {
+                    if (res.match) {
+                        if (State.flags.includes(res.symbol)) {
+                            // 正当な当たり
+                            validWinCount++;
+                        } else if (PAYING_SYMBOLS.includes(res.symbol)) {
+                            // 不正な当たり（フラグにない）
+                            hasInvalidWin = true;
+                        }
+                    }
+                });
+
+                if (hasInvalidWin) score = -1000;
+                else score += validWinCount * 100;
+
+            } else {
+                // まだ回っているリールがある（第1、第2停止）
+                // 完全に未来予知はできないが、
+                // 「当たりフラグの図柄」が有効ライン上にあるなら加点（引き込み）
+                const currentStrip = Reels[currentKey].data;
+                
+                // 有効ライン上の図柄を取得 (Top, Middle, Bottom)
+                // Diagonalは他リール依存なので単体ではセンターを見る
+                const symTop = currentStrip[(tryIdx + 1) % 21];
+                const symMid = currentStrip[tryIdx];
+                const symBot = currentStrip[(tryIdx - 1 + 21) % 21];
+                
+                if (State.flags.includes(symMid)) score += 10;
+                if (State.flags.includes(symTop)) score += 5;
+                if (State.flags.includes(symBot)) score += 5;
+            }
+            
+            candidates.push({ index: tryIdx, score: score });
+        }
+
+        // ベストスコアを選択
+        candidates.sort((a, b) => b.score - a.score);
+        return candidates[0].index;
+    }
+
+    /**
+     * 全5ラインの判定を行うヘルパー
+     */
+    function checkAllLines(indices) {
+        const results = [];
+        const stripL = Reels.left.data;
+        const stripC = Reels.center.data;
+        const stripR = Reels.right.data;
+
+        LINES.forEach(line => {
+            // offsetは+1(上), 0(中), -1(下)
+            // 配列indexは、pos + offset
+            // JSの負の剰余対策: (idx + N) % N
+            
+            const idxL = (indices.left + line.offsets[0] + 21) % 21;
+            const idxC = (indices.center + line.offsets[1] + 21) % 21;
+            const idxR = (indices.right + line.offsets[2] + 21) % 21;
+
+            const symL = stripL[idxL];
+            const symC = stripC[idxC];
+            const symR = stripR[idxR];
+
+            if (symL === symC && symC === symR) {
+                results.push({ line: line.name, match: true, symbol: symL });
+            } else {
+                results.push({ line: line.name, match: false, symbol: null });
+            }
+        });
+        return results;
+    }
+
+    function evaluateResult() {
+        const lineResults = checkAllLines(State.reelIndices);
+        
+        // 羽化カウント（画面内全域）
+        let visibleSyms = [];
+        [State.reelIndices.left, State.reelIndices.center, State.reelIndices.right].forEach((p, i) => {
+            const d = Object.values(Reels)[i].data;
+            visibleSyms.push(d[(p+1)%21], d[p], d[(p-1+21)%21]);
+        });
+        const ukaCount = visibleSyms.filter(s => s === "羽化").length;
+
+        // 報酬計算
+        let msg = "";
+        let stones = 0;
+        let wonSymbols = new Set();
+
+        // ライン報酬
+        lineResults.forEach(res => {
+            if (res.match) {
+                const sym = res.symbol;
+                // 重複カウント防止（同じ役が複数ラインで揃った場合、基本は1回扱いとするか、ラインごとか。
+                // スロットの通例ではラインごとに払い出しだが、
+                // 今回は「石」の獲得なので、とりあえずラインごとに加算する仕様にします）
+                
+                if (sym === "真之蟲主") {
+                    stones += 3;
+                    if(!wonSymbols.has(sym)) {
+                        Sound.play('boss');
+                        msg = "真之蟲主降臨！";
+                        changeStage("LEGEND");
+                        State.isBossAwakened = false;
+                        State.collection.clear();
+                        updateCollectionUI();
+                    }
+                } else if (sym === "7") {
+                    stones += 3;
+                    tryDemotion();
+                    wonSymbols.add(sym);
+                } else if (sym === "BAR") {
+                    stones += 2;
+                    tryDemotion();
+                    wonSymbols.add(sym);
+                } else if (["紅剣", "蒼玉", "翠鏡"].includes(sym)) {
+                    stones += 1;
+                    tryDemotion();
+                    addToCollection(sym);
+                    wonSymbols.add(sym);
+                } else if (sym === "息吹") {
+                    const addG = Math.random() < 0.1 ? 5 : (Math.random() < 0.35 ? 3 : 1);
+                    State.games += addG;
+                    msg += `息吹 +${addG}G `;
+                    wonSymbols.add(sym);
+                }
+            }
+        });
+
+        if (stones > 0 || wonSymbols.size > 0) {
+            Sound.play('win');
+            if (!msg) msg = Array.from(wonSymbols).join(" ") + " GET!";
+        }
+
+        // 羽化（ステージ昇格）
+        if (ukaCount > 0) {
+            let promo = 0;
+            if (ukaCount === 1) promo = 0.33;
+            if (ukaCount === 2) promo = 0.66;
+            if (ukaCount >= 3) promo = 1.0;
+            
+            if (Math.random() < promo) {
+                // ステージ昇格
+                setTimeout(() => {
+                    promoteStage();
+                    Sound.play('alert');
+                    UI.msg.innerText = "羽化！ステージ昇格！";
+                }, 500);
+            }
+        }
+
+        State.stones += stones;
+        if (stones > 0) msg = `石 +${stones} ` + msg;
+        
+        UI.msg.innerText = msg;
+        updateUI();
+
+        if (State.games <= 0) {
+            setTimeout(() => {
+                document.getElementById('final-score').innerText = State.stones;
+                document.getElementById('overlay').style.display = 'flex';
+                Sound.play('boss');
+            }, 1000);
+        } else {
+            document.getElementById('btn-start').disabled = false;
+        }
+    }
+
+    function addToCollection(sym) {
+        if (!State.collection.has(sym)) {
+            State.collection.add(sym);
+            Sound.play('alert');
+            UI.msg.innerText += ` [${sym}の封印解除]`;
+        }
+        updateCollectionUI();
+
+        if (State.collection.size === 3 && !State.isBossAwakened) {
+            setTimeout(() => {
+                State.isBossAwakened = true;
+                Sound.play('boss');
+                UI.bossInd.innerHTML = "真之蟲主<br>覚醒中(77%)";
+                UI.bossInd.classList.add('awakened');
+                UI.msg.innerText = "真之蟲主が目覚めた...";
+            }, 500);
+        }
+    }
+
+    function updateCollectionUI() {
+        ["紅剣", "蒼玉", "翠鏡"].forEach(k => {
+            if (State.collection.has(k)) {
+                UI.seals[k].classList.add('lit');
+                UI.seals[k].style.backgroundColor = k === "紅剣" ? "#d00" : (k === "蒼玉" ? "#00d" : "#0d0");
+                UI.seals[k].style.color = "#fff";
+            } else {
+                UI.seals[k].classList.remove('lit');
+                UI.seals[k].style.backgroundColor = k === "紅剣" ? "#300" : (k === "蒼玉" ? "#003" : "#030");
+                UI.seals[k].style.color = "#444";
+            }
+        });
+        
+        if (!State.isBossAwakened) {
+            UI.bossInd.classList.remove('awakened');
+            UI.bossInd.innerHTML = "真之蟲主<br><span style='font-size:0.7em'>未覚醒</span>";
+        }
+    }
+
+    function tryDemotion() {
+        if (State.stage === "NORMAL") return;
+        if (Math.random() < 0.7) {
+            const stages = Object.keys(STAGE_CONFIG);
+            const idx = stages.indexOf(State.stage);
+            changeStage(stages[idx - 1]);
+            UI.msg.innerText += " (転落...)";
+        }
+    }
+
+    function promoteStage() {
+        const stages = Object.keys(STAGE_CONFIG);
+        const idx = stages.indexOf(State.stage);
+        if (idx < stages.length - 1) {
+            changeStage(stages[idx + 1]);
+        }
+    }
+
+    function changeStage(newStage) {
+        State.stage = newStage;
+        updateUI();
+    }
+
+    function updateUI() {
+        UI.games.innerText = State.games;
+        UI.stones.innerText = State.stones;
+        
+        const cfg = STAGE_CONFIG[State.stage];
+        UI.stage.innerText = `STAGE: ${State.stage}`;
+        UI.stage.style.color = cfg.color;
+        
+        UI.root.style.setProperty('--accent', cfg.color);
+        document.getElementById('game-wrapper').style.boxShadow = `0 0 30px ${cfg.color}33`;
+    }
+
+    function resetGame() {
+        State.games = 10;
+        State.stones = 0;
+        State.stage = "NORMAL";
+        State.flags = [];
+        State.collection.clear();
+        State.isBossAwakened = false;
+        
+        UI.wins.forEach(w => { w.innerText = "-"; w.className = "win-icon"; });
+        document.getElementById('overlay').style.display = 'none';
+        updateCollectionUI();
+        updateUI();
+        
+        setVisualPositions(10, 10, 10);
+        document.getElementById('btn-start').disabled = false;
+        UI.msg.innerText = "GAME START";
+    }
+
+    // Start Game
+    init();
+
+</script>
+</body>
+</html>
